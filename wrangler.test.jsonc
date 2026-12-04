@@ -1,12 +1,14 @@
 {
-  "name": "ocorrencias-local",
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ocorrenciaspostais",
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "ocorrencias-local",
+      "database_name": "ocorrencias-postais",
       "database_id": "563cc50f-a007-4f00-8b5f-1da4f3ec3bec"
     }
   ]
