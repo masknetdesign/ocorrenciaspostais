@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16305c">
+<title>Ocorrências Postais</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="auth" id="authGate" hidden>
+  <div class="auth-box">
+    <div class="auth-brand">
+      <div class="logo" aria-hidden="true">✉</div>
+      <h1>Ocorrências Postais</h1>
+      <p>Entre com sua matrícula funcional para registrar e consultar as ocorrências.</p>
+    </div>
+
+    <div class="auth-tabs" role="tablist" aria-label="Acesso">
+      <button type="button" class="auth-tab is-active" data-auth="entrar" role="tab" aria-selected="true">Entrar</button>
+      <button type="button" class="auth-tab" data-auth="cadastro" role="tab" aria-selected="false">Criar cadastro</button>
+    </div>
+
+    <form id="loginForm" class="auth-form" novalidate autocomplete="on">
+      <label class="field">
+        <span>Matrícula</span>
+        <input id="loginMatricula" name="loginMatricula" type="text" inputmode="numeric" autocomplete="username" placeholder="Ex.: 89282280" maxlength="12">
+      </label>
+      <label class="field">
+        <span>Senha</span>
+        <input id="loginSenha" name="loginSenha" type="password" autocomplete="current-password" placeholder="Sua senha" maxlength="60">
+      </label>
+      <p class="auth-msg" id="loginMsg" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+    </form>
+
+    <form id="signupForm" class="auth-form" novalidate autocomplete="off" hidden>
+      <label class="field">
+        <span>Matrícula funcional</span>
+        <input id="signupMatricula" name="signupMatricula" type="text" inputmode="numeric" autocomplete="username" placeholder="Ex.: 89282280" maxlength="12">
+        <small>Só números, de 4 a 12 dígitos. Sem e-mail.</small>
+      </label>
+      <label class="field">
+        <span>Senha</span>
+        <input id="signupSenha" name="signupSenha" type="password" autocomplete="new-password" placeholder="Crie uma senha" maxlength="60">
+        <small>No mínimo 4 caracteres.</small>
+      </label>
+      <label class="field">
+        <span>Repetir a senha</span>
+        <input id="signupSenha2" name="signupSenha2" type="password" autocomplete="new-password" placeholder="Digite a senha de novo" maxlength="60">
+      </label>
+      <p class="auth-msg" id="signupMsg" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-block">Criar cadastro</button>
+    </form>
+
+    <p class="auth-note">Sua conta fica no servidor: entre com a mesma matrícula e senha em qualquer aparelho e as ocorrências estarão lá.</p>
+  </div>
+</div>
+
+<div class="app" id="appShell" hidden>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">✉</div>
+      <div>
+        <h1>Ocorrências Postais</h1>
+        <p>Registro de não entrega e devolução ao remetente</p>
+      </div>
+    </div>
+    <div class="user-bar" id="userBar" hidden>
+      <span>Matrícula <b id="userMatricula"></b></span>
+      <button type="button" id="logoutBtn" class="user-logout">Sair</button>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Seções">
+      <button class="tab is-active" data-tab="registrar" role="tab" aria-selected="true">Registrar</button>
+      <button class="tab" data-tab="historico" role="tab" aria-selected="false">
+        Histórico <span class="count-pill" id="countPill">0</span>
+      </button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ REGISTRAR ============ -->
+    <section class="view is-active" id="view-registrar" role="tabpanel" aria-label="Registrar ocorrência">
+      <form id="form" novalidate autocomplete="off">
+
+        <div id="editBanner" class="edit-banner" hidden>
+          <div class="edit-banner-text">
+            <strong>Editando ocorrência</strong>
+            <span id="editBannerInfo"></span>
+          </div>
+          <button type="button" class="edit-cancel" id="cancelEditBtn">Cancelar edição</button>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Objeto e local de entrega</h2>
+          <div class="grid-2">
+            <label class="field">
+              <span>Código do objeto</span>
+              <input id="code" name="code" type="text" inputmode="text" placeholder="Ex.: AA123456789BR" maxlength="20">
+              <small>Deixe vazio se não houver etiqueta.</small>
+            </label>
+            <label class="field">
+              <span>Data e hora</span>
+              <input id="when" name="when" type="datetime-local">
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Destinatário</span>
+            <input id="recipient" name="recipient" type="text" placeholder="Nome de quem receberia o objeto" maxlength="80">
+          </label>
+
+          <div class="field">
+            <span>Endereço de entrega <b class="req">*</b></span>
+
+            <div class="grid-2 cep-grid">
+              <label class="subfield">
+                <span class="subfield-label">CEP</span>
+                <input id="cep" name="cep" type="text" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9">
+              </label>
+              <label class="subfield">
+                <span class="subfield-label">Número</span>
+                <input id="number" name="number" type="text" inputmode="numeric" placeholder="Ex.: 123" maxlength="10">
+              </label>
+            </div>
+
+            <p class="cep-status" id="cepStatus" role="status" aria-live="polite"></p>
+
+            <textarea id="address" name="address" class="address-input" rows="2" placeholder="Rua, número, complemento, bairro, cidade" maxlength="200"></textarea>
+            <small>O endereço é preenchido sozinho pelo CEP — confira e complete com número e complemento.</small>
+          </div>
+
+          <!-- Histórico do mesmo objeto / endereço -->
+          <div id="matchPanel" class="match-panel" hidden>
+            <div class="match-head">
+              <strong id="matchTitle">Ocorrências anteriores encontradas</strong>
+              <span class="attempt-chip" id="attemptChip">Tentativa 1</span>
+            </div>
+            <ul id="matchList" class="match-list"></ul>
+            <p class="match-note" id="matchNote"></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Motivo da ocorrência <b class="req">*</b></h2>
+          <p class="card-sub">Toque no motivo registrado no momento da visita. O texto de cada regra aparece ao selecionar.</p>
+          <div id="reasonGrid" class="reason-grid" role="radiogroup" aria-label="Motivo da ocorrência"></div>
+          <div class="hint" id="reasonHint" hidden></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Registro do entregador</h2>
+          <label class="field">
+            <span>Observação da visita</span>
+            <textarea id="notes" name="notes" rows="3" placeholder="Ex.: interfone sem resposta, vizinho informou que viajou, portão lacrado…" maxlength="500"></textarea>
+          </label>
+          <label class="field">
+            <span>Entregador</span>
+            <input id="agent" name="agent" type="text" placeholder="Seu nome ou matrícula" maxlength="60">
+          </label>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary" id="submitBtn">Registrar ocorrência</button>
+          <button type="button" class="btn btn-ghost" id="clearBtn">Limpar campos</button>
+        </div>
+      </form>
+
+      <div id="result" class="result" hidden></div>
+    </section>
+
+    <!-- ============ HISTÓRICO ============ -->
+    <section class="view" id="view-historico" role="tabpanel" aria-label="Histórico">
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-value" id="statTotal">0</span>
+          <span class="stat-label">Ocorrências</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="statReturned">0</span>
+          <span class="stat-label">Devolvidos</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="statPending">0</span>
+          <span class="stat-label">Em tentativa</span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Buscar por objeto, endereço ou destinatário" aria-label="Buscar no histórico">
+        <select id="filter" aria-label="Filtrar por motivo">
+          <option value="todos">Todos os motivos</option>
+        </select>
+      </div>
+
+      <div id="historyList" class="history-list"></div>
+      <div id="emptyState" class="empty" hidden>
+        <div class="empty-icon" aria-hidden="true">🗂️</div>
+        <h3>Nenhuma ocorrência registrada</h3>
+        <p>Quando o entregador registrar um motivo, ele aparece aqui com data, tentativa e situação.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Dados salvos no servidor, na conta de cada matrícula.</span>
+    <button type="button" id="wipeBtn" class="link-danger" hidden>Apagar todo o histórico</button>
+  </footer>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
