@@ -61,6 +61,42 @@ Regras implantadas em `worker.js`:
 O bloqueio de repetição é por conta: dois entregadores podem registrar o mesmo
 destinatário, mas cada um vê o aviso de que aquele nome já existe no banco.
 
+## Leitor de código de barras e ditado por voz
+
+Dois atalhos no topo do formulário de registro:
+
+- **Leitor de código de barras** — o botão com as barrinhas ao lado do campo
+  *Código do objeto* abre a câmera do aparelho e procura o código na etiqueta
+  (Code 128, Code 39, QR, ITF/codabar e afins). Ao ler:
+  - código de objeto dos Correios (`AA123456789BR`) preenche o campo *Código*;
+  - um CEP de 8 dígitos (puro ou escrito `CEP 01310-100`) preenche o *CEP* e o
+    endereço é completado sozinho pela consulta de CEP;
+  - QR com os dados em JSON (`{"codigo", "destinatario", "endereco", "cep"}`) ou
+    com partes separadas por `|` preenche código, destinatário e endereço.
+  - A leitura usa a API `BarcodeDetector` do próprio navegador e precisa de
+    HTTPS. Funciona bem no Chrome/Edge no Android e no desktop; no Safari do
+    iPhone esse recurso ainda não existe e o app avisa para digitar o código.
+  - Leitores USB e Bluetooth continuam funcionando como sempre: eles digitam
+    direto no campo, com o cursor nele.
+- **Ditar ocorrência** — o botão com o microfone usa o reconhecimento de voz do
+  navegador (Chrome, Edge e Android; precisa de internet) e preenche os campos a
+  partir do que foi falado. Exemplos que funcionam:
+
+  > “destinatário João da Silva, endereço Rua das Flores 120, motivo ausente”
+
+  > “código AA123456789BR, CEP 01310-100, número 120, observação portão lacrado”
+
+  Palavras-chave reconhecidas: *código*, *destinatário*, *endereço*, *CEP*,
+  *número*, *motivo*, *observação* (ou *obs*). O motivo é identificado por
+  palavras como *ausente*, *endereço insuficiente*, *mudou-se*, *recusado*,
+  *fora do perímetro* e *falecido*. O código pode ser falado letra por letra
+  (“á á um dois três…”). Nada é salvo sozinho: o entregador confere e toca em
+  *Registrar ocorrência*.
+
+Nenhum dado de voz ou de câmera é enviado ao servidor do app: a transcrição é
+feita pelo navegador (no Chrome, pelo serviço de voz do Google) e a imagem da
+câmera não sai do aparelho.
+
 ## Rodar no seu computador
 
 Precisa de Node.js instalado (versão 20 ou mais recente).

@@ -98,13 +98,6 @@
   let dupToken = 0;
   let dupTimer = null;
 
-  /* leitura por câmera e preenchimento por voz */
-  let barcodeStream = null;
-  let barcodeFrame = 0;
-  let barcodeDetector = null;
-  let html5Scanner = null;
-  let voiceRecognition = null;
-
   /* ---------------- utilidades ---------------- */
   async function api(caminho, opcoes = {}) {
     const cfg = {
@@ -173,218 +166,6 @@
     el.classList.add("is-show");
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.remove("is-show"), 2800);
-  }
-
-  function setVoiceStatus(id, text, kind) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.textContent = text || "";
-    el.className = "voice-status" + (kind ? ` is-${kind}` : "");
-  }
-
-  function preencherDestinatarioPorVoz(transcript) {
-    const campo = document.getElementById("recipient");
-    const nome = String(transcript || "")
-      .replace(/^(nome do destinatário|nome da destinatária|destinatário|destinatária)\s*:?[\s-]*/i, "")
-      .trim()
-      .replace(/\s+/g, " ");
-    if (nome.length < 2) {
-      setVoiceStatus("recipientVoiceStatus", "Não consegui identificar o nome. Tente falar novamente.", "error");
-      return false;
-    }
-    campo.value = nome.slice(0, 80);
-    campo.dispatchEvent(new Event("input", { bubbles: true }));
-    setVoiceStatus("recipientVoiceStatus", `Destinatário preenchido: ${campo.value}`, "ok");
-    return true;
-  }
-
-  function iniciarVozDestinatario() {
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      setVoiceStatus("recipientVoiceStatus", "O reconhecimento de voz não está disponível neste navegador.", "error");
-      return;
-    }
-    if (voiceRecognition) {
-      voiceRecognition.stop();
-      return;
-    }
-
-    const botao = document.getElementById("recipientVoiceBtn");
-    const recognition = new Recognition();
-    voiceRecognition = recognition;
-    recognition.lang = "pt-BR";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    botao.classList.add("is-listening");
-    botao.setAttribute("aria-label", "Parar reconhecimento de voz");
-    setVoiceStatus("recipientVoiceStatus", "Ouvindo… diga o nome completo do destinatário.", "loading");
-
-    recognition.onresult = (event) => {
-      const transcript = event.results[0][0].transcript;
-      preencherDestinatarioPorVoz(transcript);
-    };
-    recognition.onerror = (event) => {
-      const mensagem = event.error === "not-allowed"
-        ? "Permita o acesso ao microfone para usar o comando de voz."
-        : "Não foi possível entender o comando. Tente novamente.";
-      setVoiceStatus("recipientVoiceStatus", mensagem, "error");
-    };
-    recognition.onend = () => {
-      voiceRecognition = null;
-      botao.classList.remove("is-listening");
-      botao.setAttribute("aria-label", "Preencher destinatário por voz");
-    };
-    try {
-      recognition.start();
-    } catch {
-      voiceRecognition = null;
-      botao.classList.remove("is-listening");
-      botao.setAttribute("aria-label", "Preencher destinatário por voz");
-      setVoiceStatus("recipientVoiceStatus", "O microfone foi bloqueado. Permita o microfone nas configurações do navegador e tente novamente.", "error");
-    }
-  }
-
-  function setScannerStatus(text, kind) {
-    const el = document.getElementById("scannerStatus");
-    el.textContent = text || "";
-    el.className = "scanner-status" + (kind ? ` is-${kind}` : "");
-  }
-
-  function valorDoCodigoParaEndereco(rawValue) {
-    const texto = String(rawValue || "").trim();
-    if (!texto) return null;
-
-    // QR codes com dados estruturados podem trazer endereço e CEP juntos.
-    try {
-      const obj = JSON.parse(texto);
-      if (obj && typeof obj === "object") {
-        return {
-          cep: obj.cep || obj.CEP || "",
-          address: obj.endereco || obj.address || "",
-          number: obj.numero || obj.number || ""
-        };
-      }
-    } catch { /* código de texto simples */ }
-
-    const cepMatch = texto.match(/(?:^|\D)(\d{5})[- .]?(\d{3})(?:$|\D)/);
-    if (cepMatch) return { cep: `${cepMatch[1]}${cepMatch[2]}` };
-    if (/^\d{8}$/.test(onlyDigits(texto))) return { cep: onlyDigits(texto) };
-    return { code: texto };
-  }
-
-  function aplicarCodigoLido(rawValue) {
-    const dado = valorDoCodigoParaEndereco(rawValue);
-    if (!dado) return;
-    const address = document.getElementById("address");
-    const number = document.getElementById("number");
-    const code = document.getElementById("code");
-
-    if (dado.address) {
-      address.value = dado.address;
-      lastComposed = dado.address;
-    }
-    if (dado.number) number.value = String(dado.number).trim();
-    if (dado.cep) {
-      const cep = onlyDigits(dado.cep).slice(0, 8);
-      if (cep.length === 8) {
-        resetCep();
-        document.getElementById("cep").value = maskCep(cep);
-        lookupCep(cep);
-        toast("CEP lido. Buscando endereço…");
-      }
-    } else if (dado.code) {
-      code.value = dado.code.slice(0, 20);
-      toast("Código lido. Este código não contém um CEP.");
-    }
-    updateMatchPanel();
-    agendarVerificacao();
-  }
-
-  function fecharLeitor() {
-    cancelAnimationFrame(barcodeFrame);
-    barcodeFrame = 0;
-    if (html5Scanner) {
-      const scanner = html5Scanner;
-      html5Scanner = null;
-      scanner.stop().catch(() => {}).finally(() => scanner.clear().catch(() => {}));
-    }
-    if (barcodeStream) barcodeStream.getTracks().forEach((track) => track.stop());
-    barcodeStream = null;
-    const reader = document.getElementById("barcodeReader");
-    if (reader) reader.innerHTML = "";
-    document.getElementById("barcodeScanner").hidden = true;
-  }
-
-  async function procurarCodigo() {
-    if (!barcodeDetector || !barcodeStream) return;
-    const video = document.getElementById("barcodeVideo");
-    try {
-      const codes = await barcodeDetector.detect(video);
-      if (codes.length && codes[0].rawValue) {
-        aplicarCodigoLido(codes[0].rawValue);
-        fecharLeitor();
-        return;
-      }
-    } catch { /* continua tentando no próximo quadro */ }
-    barcodeFrame = requestAnimationFrame(procurarCodigo);
-  }
-
-  async function abrirLeitor() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast("A câmera só funciona em HTTPS e em uma aba própria do navegador.");
-      return;
-    }
-    try {
-      document.getElementById("barcodeScanner").hidden = false;
-
-      // Fallback principal para navegadores sem BarcodeDetector nativo.
-      if (window.Html5Qrcode) {
-        html5Scanner = new window.Html5Qrcode("barcodeReader");
-        const cameras = await window.Html5Qrcode.getCameras();
-        if (!cameras.length) throw new Error("Nenhuma câmera encontrada");
-        const camera = cameras.find((item) => /back|rear|traseira|environment/i.test(item.label)) || cameras[0];
-        await html5Scanner.start(
-          camera.id,
-          { fps: 10, qrbox: { width: 250, height: 140 } },
-          (decodedText) => {
-            aplicarCodigoLido(decodedText);
-            fecharLeitor();
-          },
-          () => {}
-        );
-        setScannerStatus("Aponte a câmera para o código que contém o CEP…", "loading");
-        return;
-      }
-
-      if (!window.BarcodeDetector) {
-        fecharLeitor();
-        toast("Este navegador não oferece leitor de código. Abra no Chrome ou Edge atualizado.");
-        return;
-      }
-
-      const formatos = window.BarcodeDetector.getSupportedFormats
-        ? await window.BarcodeDetector.getSupportedFormats()
-        : [];
-      barcodeDetector = formatos.length ? new window.BarcodeDetector({ formats: formatos }) : new window.BarcodeDetector();
-      barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-      const video = document.createElement("video");
-      video.id = "barcodeVideo";
-      video.setAttribute("playsinline", "");
-      video.muted = true;
-      document.getElementById("barcodeReader").appendChild(video);
-      video.srcObject = barcodeStream;
-      setScannerStatus("Aponte a câmera para o código…", "loading");
-      await video.play();
-      procurarCodigo();
-    } catch (err) {
-      fecharLeitor();
-      const bloqueado = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
-      const mensagem = bloqueado
-        ? "Permita a câmera nas configurações do navegador. Se este app estiver em um painel incorporado, abra o endereço em uma nova aba."
-        : "Não foi possível iniciar a câmera. Confira se outro aplicativo não está usando ela.";
-      setScannerStatus(mensagem, "error");
-      toast(mensagem);
-    }
   }
 
   /* ---------------- cadastro e acesso (matrícula + senha, no servidor) ---------------- */
@@ -929,6 +710,478 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
+  /* ---------------- leitor de código de barras ---------------- */
+  let scanStream = null;
+  let scanTimer = null;
+
+  function scanStatus(texto, tipo) {
+    const el = document.getElementById("scanMsg");
+    el.textContent = texto || "";
+    el.className = "scanner-msg" + (tipo ? ` is-${tipo}` : "");
+  }
+
+  function pararLeitor() {
+    clearInterval(scanTimer);
+    scanTimer = null;
+    if (scanStream) {
+      scanStream.getTracks().forEach((t) => { try { t.stop(); } catch { /* já parada */ } });
+      scanStream = null;
+    }
+    const video = document.getElementById("scanVideo");
+    if (video) video.srcObject = null;
+    document.getElementById("scanner").hidden = true;
+  }
+
+  /* transforma o conteúdo lido em campos do formulário */
+  function interpretarLeitura(bruto) {
+    const texto = String(bruto || "").trim();
+    const dados = { code: "", cep: "", recipient: "", address: "" };
+    if (!texto) return dados;
+
+    // QR com os dados em JSON
+    if (texto.charAt(0) === "{") {
+      try {
+        const obj = JSON.parse(texto);
+        dados.code = String(obj.codigo || obj.code || obj.objeto || "").trim();
+        dados.recipient = String(obj.destinatario || obj.recipient || obj.nome || "").trim();
+        dados.address = String(obj.endereco || obj.address || "").trim();
+        dados.cep = onlyDigits(obj.cep || "");
+        if (dados.code || dados.recipient || dados.address) return dados;
+      } catch {
+        /* não é JSON: segue como texto */
+      }
+    }
+
+    // CEP escrito ou no formato 00000-000
+    const cepRotulado = texto.match(/cep[\s:.-]*(\d{5})-?(\d{3})/i);
+    const cepFormatado = texto.match(/\b(\d{5})-(\d{3})\b/);
+    const achado = cepRotulado || cepFormatado;
+    if (achado) dados.cep = achado[1] + achado[2];
+
+    const partes = texto.split(/[|\n\r;]+/).map((p) => p.trim()).filter(Boolean);
+    const compacto = texto.replace(/[\s-]/g, "");
+
+    // um número de 8 dígitos sozinho é tratado como CEP (preenche o endereço)
+    if (!dados.cep && /^\d{8}$/.test(compacto)) dados.cep = compacto;
+
+    // código de objeto dos Correios (AA123456789BR) ou outro código curto
+    if (/^[A-Za-z]{2}\d{9}[A-Za-z]{2}$/.test(compacto)) dados.code = compacto.toUpperCase();
+    else if (partes.length === 1 && /^[A-Za-z0-9-]{6,20}$/.test(texto) && /\d/.test(texto) && !dados.cep) {
+      dados.code = compacto.toUpperCase();
+    }
+
+    if (partes.length > 1) {
+      partes.forEach((parte) => {
+        const limpo = parte.replace(/[\s-]/g, "");
+        if (!dados.code && /^[A-Za-z0-9]{6,20}$/.test(limpo) && /\d/.test(limpo) && !/^\d{8}$/.test(limpo)) {
+          dados.code = limpo.toUpperCase();
+          return;
+        }
+        if (!dados.cep && /^\d{8}$/.test(limpo)) {
+          dados.cep = limpo;
+          return;
+        }
+        if (!dados.recipient && /^[A-Za-zÀ-ÿ'.\s]{3,60}$/.test(parte) && !/\d/.test(parte)) {
+          dados.recipient = parte;
+          return;
+        }
+        if (!dados.address && parte.length > 5) dados.address = parte.replace(/\s+/g, " ");
+      });
+    } else if (!dados.code && !dados.cep) {
+      // etiqueta com endereço escrito (sem código de objeto)
+      if (/[A-Za-zÀ-ÿ]/.test(texto) && /\s/.test(texto) && /\d/.test(texto)) {
+        dados.address = texto.replace(/\s+/g, " ");
+      }
+    }
+
+    if (dados.code) dados.code = dados.code.slice(0, 20);
+    return dados;
+  }
+
+  function aplicarLeitura(bruto) {
+    const dados = interpretarLeitura(bruto);
+    let achou = false;
+
+    if (dados.code) {
+      document.getElementById("code").value = dados.code;
+      achou = true;
+    }
+    if (dados.cep && onlyDigits(dados.cep).length === 8) {
+      const cepEl = document.getElementById("cep");
+      cepEl.value = maskCep(dados.cep);
+      lookupCep(cepEl.value);
+      achou = true;
+    }
+    if (dados.recipient) {
+      document.getElementById("recipient").value = dados.recipient.slice(0, 80);
+      achou = true;
+    }
+    if (dados.address) {
+      document.getElementById("address").value = dados.address.slice(0, 200);
+      lastComposed = "";
+      achou = true;
+    }
+
+    if (achou) {
+      updateMatchPanel();
+      agendarVerificacao();
+    }
+    return achou;
+  }
+
+  async function abrirLeitor() {
+    const caixa = document.getElementById("scanner");
+    caixa.hidden = false;
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      scanStatus("Este navegador não libera a câmera para o site. Digite o código no campo ou use um leitor USB/Bluetooth.", "error");
+      return;
+    }
+    if (!("BarcodeDetector" in window)) {
+      scanStatus("Este navegador não lê código pela câmera. Digite o código no campo ou use um leitor USB/Bluetooth, que digita sozinho no campo.", "error");
+      return;
+    }
+
+    scanStatus("Ligando a câmera…", "loading");
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false
+      });
+    } catch {
+      scanStatus("Não foi possível abrir a câmera. Libere a permissão da câmera para este site e tente de novo.", "error");
+      return;
+    }
+
+    const video = document.getElementById("scanVideo");
+    try {
+      video.srcObject = scanStream;
+      await video.play();
+    } catch {
+      pararLeitor();
+      document.getElementById("scanner").hidden = false;
+      scanStatus("Não foi possível mostrar a câmera neste navegador. Digite o código no campo ou use um leitor USB/Bluetooth.", "error");
+      return;
+    }
+
+    let detector;
+    try {
+      const queridos = ["code_128", "code_39", "code_93", "qr_code", "itf", "codabar", "ean_13", "ean_8", "upc_a", "upc_e", "data_matrix", "pdf417"];
+      let formatos = queridos;
+      if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
+        const suportados = await window.BarcodeDetector.getSupportedFormats();
+        formatos = queridos.filter((f) => suportados.includes(f));
+      }
+      detector = formatos.length ? new window.BarcodeDetector({ formats: formatos }) : new window.BarcodeDetector();
+    } catch {
+      pararLeitor();
+      document.getElementById("scanner").hidden = false;
+      scanStatus("Este navegador não lê código pela câmera. Digite o código no campo ou use um leitor USB/Bluetooth.", "error");
+      return;
+    }
+
+    scanStatus("Aponte a câmera para o código de barras da etiqueta.", "loading");
+
+    let falhas = 0;
+    scanTimer = setInterval(async () => {
+      if (!scanStream) return;
+      try {
+        const codigos = await detector.detect(video);
+        falhas = 0;
+        if (codigos && codigos.length) {
+          const valor = String(codigos[0].rawValue || "").trim();
+          if (!valor) return;
+          pararLeitor();
+          const achou = aplicarLeitura(valor);
+          toast(achou ? `Código lido: ${valor.slice(0, 24)}` : "Não encontrei dados úteis nesse código.");
+          document.getElementById("code").scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      } catch {
+        if (++falhas > 25) {
+          pararLeitor();
+          toast("Não consegui ler com a câmera. Digite o código ou use um leitor USB/Bluetooth.");
+        }
+      }
+    }, 300);
+  }
+
+  /* ---------------- ditado por voz ---------------- */
+  const VOZ_NUM = { zero: "0", um: "1", dois: "2", tres: "3", quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9" };
+  const VOZ_LETRA = {
+    a: "a", be: "b", ce: "c", de: "d", e: "e", efe: "f", ge: "g", aga: "h", i: "i",
+    jota: "j", ca: "k", ele: "l", eme: "m", ene: "n", o: "o", pe: "p", que: "q", erre: "r",
+    esse: "s", te: "t", u: "u", ve: "v", dabliu: "w", xis: "x", ipsilon: "y", ze: "z"
+  };
+
+  const VOZ_MARCAS = {
+    codigo: "code",
+    destinatario: "recipient",
+    destinataria: "recipient",
+    endereco: "address",
+    cep: "cep",
+    numero: "number",
+    observacao: "notes",
+    observacoes: "notes",
+    obs: "notes",
+    nota: "notes"
+  };
+
+  const VOZ_MOTIVOS = [
+    { id: "endereco", termos: ["endereco insuficiente", "endereco inexistente", "endereco incompleto", "endereco errado", "sem numero"] },
+    { id: "area", termos: ["area sem entrega", "sem entrega domiciliar", "fora do perimetro", "fora do perimetro urbano", "area nao atendida", "retirar na agencia", "agencia"] },
+    { id: "mudou", termos: ["mudou se", "mudou de endereco", "mudou", "desconhecido", "nao mora mais"] },
+    { id: "recusado", termos: ["recusou o recebimento", "recusou", "recusado", "recusa"] },
+    { id: "falecido", termos: ["falecido", "faleceu", "obito"] },
+    { id: "ausente", termos: ["destinatario ausente", "ausente", "ausencia", "nao estava", "ninguem atendeu", "ninguem em casa", "ninguem recebeu"] }
+  ];
+
+  function limparTexto(valor) {
+    return String(valor || "")
+      .replace(/^[\s,;:.\-]+/, "")
+      .replace(/[\s,;:.\-]+$/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  /* lê "á á um dois..." e devolve AA12... */
+  function soletrado(valor) {
+    const palavras = norm(valor).split(/[^a-z0-9]+/).filter(Boolean);
+    if (!palavras.length) return normCode(valor);
+    const juntas = palavras.map((p) => VOZ_NUM[p] || VOZ_LETRA[p] || p).join("");
+    return normCode(juntas) || normCode(valor);
+  }
+
+  function detectarMotivo(texto) {
+    const alvo = norm(texto).replace(/\s+/g, " ");
+    for (const motivo of VOZ_MOTIVOS) {
+      for (const termo of motivo.termos) {
+        const pos = alvo.indexOf(termo);
+        if (pos >= 0) return { id: motivo.id, termo };
+      }
+    }
+    return null;
+  }
+
+  function segmentosVoz(texto) {
+    const marcas = [];
+    const re = /\S+/g;
+    let m;
+    while ((m = re.exec(texto))) {
+      const palavra = norm(m[0]).replace(/[^a-z0-9]/g, "");
+      const campo = VOZ_MARCAS[palavra];
+      if (!campo) continue;
+      if (marcas.length && marcas[marcas.length - 1].campo === campo) continue;
+      marcas.push({ campo, ini: m.index, fim: re.lastIndex });
+    }
+
+    const campos = {};
+    marcas.forEach((marca, i) => {
+      const proxima = marcas[i + 1];
+      const trecho = texto.slice(marca.fim, proxima ? proxima.ini : texto.length);
+      let valor = limparTexto(trecho)
+        .replace(/^(?:do|da|de|dos|das)\s+objeto\s+/i, "")
+        .replace(/\s+(?:do|da)\s+ocorrencia$/i, "")
+        .trim();
+      if (!valor) return;
+      campos[marca.campo] = (campos[marca.campo] ? campos[marca.campo] + " " : "") + valor;
+    });
+    return campos;
+  }
+
+  /* aplica na tela o que foi ditado */
+  function aplicarVoz(textoOriginal) {
+    const original = limparTexto(textoOriginal);
+    if (!original) {
+      toast("Não entendi nada. Toque no microfone e fale de novo.");
+      return;
+    }
+
+    const motivo = detectarMotivo(original);
+    let trabalho = original;
+    if (motivo) {
+      const re = new RegExp(motivo.termo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      trabalho = trabalho.replace(re, " ");
+    }
+    trabalho = trabalho.replace(/\bmotivo\b/gi, " ");
+
+    const campos = segmentosVoz(trabalho);
+    const feitos = [];
+
+    if (campos.code) {
+      const codigo = soletrado(campos.code);
+      if (/[0-9]/.test(codigo) && codigo.length >= 5) {
+        document.getElementById("code").value = codigo.slice(0, 20);
+        feitos.push("código");
+      }
+    }
+
+    if (campos.recipient) {
+      const nome = limparTexto(campos.recipient);
+      if (nome.length >= 2) {
+        document.getElementById("recipient").value = nome.slice(0, 80);
+        feitos.push("destinatário");
+      }
+    }
+
+    if (campos.cep) {
+      const digitos = onlyDigits(campos.cep);
+      if (digitos.length >= 8) {
+        const cepEl = document.getElementById("cep");
+        cepEl.value = maskCep(digitos.slice(0, 8));
+        lookupCep(cepEl.value);
+        feitos.push("CEP");
+      }
+    }
+
+    if (campos.address) {
+      const endereco = limparTexto(campos.address);
+      if (endereco.length >= 4) {
+        document.getElementById("address").value = endereco.slice(0, 200);
+        lastComposed = "";
+        feitos.push("endereço");
+      }
+    }
+
+    if (campos.number) {
+      const numero = limparTexto(campos.number).replace(/[^0-9a-zA-Z\s]/g, "").slice(0, 10);
+      if (numero) {
+        document.getElementById("number").value = numero;
+        composeAddress();
+        feitos.push("número");
+      }
+    }
+
+    if (campos.notes) {
+      const obs = limparTexto(campos.notes);
+      if (obs.length >= 3) {
+        document.getElementById("notes").value = obs.slice(0, 500);
+        feitos.push("observação");
+      }
+    }
+
+    if (motivo) {
+      selectReason(motivo.id);
+      feitos.push("motivo");
+    }
+
+    if (!feitos.length) {
+      document.getElementById("notes").value = original.slice(0, 500);
+      feitos.push("observação");
+    }
+
+    updateMatchPanel();
+    agendarVerificacao();
+    document.getElementById("form").scrollIntoView({ behavior: "smooth", block: "start" });
+    toast(`Preenchido por voz: ${feitos.join(", ")}. Confira antes de salvar.`);
+  }
+
+  let vozAtiva = null;
+  let vozOuvindo = false;
+  let vozTexto = "";
+  let vozComErro = false;
+
+  function pararVoz() {
+    if (!vozAtiva) return;
+    try { vozAtiva.stop(); } catch { /* já parado */ }
+  }
+
+  function finalizarVisualVoz() {
+    vozOuvindo = false;
+    const btn = document.getElementById("voiceBtn");
+    btn.classList.remove("is-listening");
+    btn.setAttribute("aria-pressed", "false");
+    document.getElementById("voiceLabel").textContent = "Ditar ocorrência";
+  }
+
+  function iniciarVoz() {
+    const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const dica = document.getElementById("voiceHint");
+
+    if (!Reconhecimento) {
+      dica.classList.add("is-error");
+      dica.textContent = "Este navegador não tem ditado por voz. Use o Chrome no computador ou no Android, ou digite normalmente.";
+      return;
+    }
+
+    if (vozOuvindo) {
+      pararVoz();
+      return;
+    }
+
+    vozTexto = "";
+    vozComErro = false;
+    try {
+      vozAtiva = new Reconhecimento();
+    } catch {
+      dica.classList.add("is-error");
+      dica.textContent = "Não foi possível ligar o microfone neste navegador.";
+      return;
+    }
+
+    vozAtiva.lang = "pt-BR";
+    vozAtiva.interimResults = true;
+    vozAtiva.continuous = false;
+    vozAtiva.maxAlternatives = 1;
+
+    vozAtiva.onstart = () => {
+      vozOuvindo = true;
+      const btn = document.getElementById("voiceBtn");
+      btn.classList.add("is-listening");
+      btn.setAttribute("aria-pressed", "true");
+      document.getElementById("voiceLabel").textContent = "Ouvindo… toque para parar";
+      dica.classList.remove("is-error");
+      dica.textContent = "Fale agora: destinatário, endereço, código e motivo.";
+    };
+
+    vozAtiva.onresult = (evento) => {
+      let finalizado = "";
+      let parcial = "";
+      for (let i = evento.resultIndex; i < evento.results.length; i++) {
+        const resultado = evento.results[i];
+        const trecho = resultado[0] && resultado[0].transcript ? resultado[0].transcript : "";
+        if (resultado.isFinal) finalizado += trecho + " ";
+        else parcial += trecho + " ";
+      }
+      if (parcial) dica.textContent = `“${parcial.trim()}…”`;
+      if (finalizado) vozTexto += " " + finalizado;
+    };
+
+    vozAtiva.onerror = (evento) => {
+      vozComErro = true;
+      finalizarVisualVoz();
+      dica.classList.add("is-error");
+      const erro = evento && evento.error;
+      if (erro === "not-allowed" || erro === "service-not-allowed") {
+        dica.textContent = "O navegador precisa de permissão para usar o microfone. Libere o microfone para este site e tente de novo.";
+      } else if (erro === "no-speech") {
+        dica.textContent = "Não ouvi nada. Toque no microfone e fale mais perto.";
+      } else if (erro === "network") {
+        dica.textContent = "O ditado precisa de internet. Verifique a conexão e tente de novo.";
+      } else {
+        dica.textContent = "Não foi possível ouvir agora. Tente de novo.";
+      }
+    };
+
+    vozAtiva.onend = () => {
+      finalizarVisualVoz();
+      const dica = document.getElementById("voiceHint");
+      const texto = limparTexto(vozTexto);
+      vozTexto = "";
+      if (vozComErro || !texto) return;
+      dica.classList.remove("is-error");
+      dica.textContent = `Ouvi: “${texto}”`;
+      aplicarVoz(texto);
+    };
+
+    try {
+      vozAtiva.start();
+    } catch {
+      finalizarVisualVoz();
+      dica.classList.add("is-error");
+      dica.textContent = "Não foi possível ligar o microfone agora. Tente de novo.";
+    }
+  }
+
   /* ---------------- envio ---------------- */
   async function onSubmit(e) {
     e.preventDefault();
@@ -1250,11 +1503,6 @@
 
     document.getElementById("number").addEventListener("input", composeAddress);
 
-    document.getElementById("scanBarcodeBtn").addEventListener("click", abrirLeitor);
-    document.getElementById("closeScannerBtn").addEventListener("click", fecharLeitor);
-    document.getElementById("cancelScannerBtn").addEventListener("click", fecharLeitor);
-    document.getElementById("recipientVoiceBtn").addEventListener("click", iniciarVozDestinatario);
-
     document.getElementById("form").addEventListener("submit", onSubmit);
 
     document.getElementById("clearBtn").addEventListener("click", () => {
@@ -1285,6 +1533,17 @@
       refreshCounts();
       toast("Histórico apagado.");
     });
+
+    // leitor de código de barras
+    document.getElementById("scanBtn").addEventListener("click", abrirLeitor);
+    document.getElementById("scanClose").addEventListener("click", pararLeitor);
+    document.getElementById("scanStop").addEventListener("click", pararLeitor);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !document.getElementById("scanner").hidden) pararLeitor();
+    });
+
+    // ditado por voz
+    document.getElementById("voiceBtn").addEventListener("click", iniciarVoz);
 
     initAuth();
   }
