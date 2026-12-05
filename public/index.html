@@ -239,11 +239,12 @@
       </div>
       <button type="button" id="closeScannerBtn" class="scanner-close" aria-label="Fechar leitor">×</button>
     </div>
-    <div class="scanner-view"><video id="barcodeVideo" playsinline muted></video></div>
+    <div class="scanner-view" id="barcodeReader"></div>
     <p id="scannerStatus" class="scanner-status" role="status" aria-live="polite">Iniciando câmera…</p>
     <button type="button" id="cancelScannerBtn" class="btn btn-ghost btn-block">Cancelar</button>
   </div>
 </div>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

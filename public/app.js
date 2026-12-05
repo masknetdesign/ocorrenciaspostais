@@ -102,6 +102,7 @@
   let barcodeStream = null;
   let barcodeFrame = 0;
   let barcodeDetector = null;
+  let html5Scanner = null;
   let voiceRecognition = null;
 
   /* ---------------- utilidades ---------------- */
@@ -233,7 +234,14 @@
       botao.classList.remove("is-listening");
       botao.setAttribute("aria-label", "Preencher destinatário por voz");
     };
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      voiceRecognition = null;
+      botao.classList.remove("is-listening");
+      botao.setAttribute("aria-label", "Preencher destinatário por voz");
+      setVoiceStatus("recipientVoiceStatus", "O microfone foi bloqueado. Permita o microfone nas configurações do navegador e tente novamente.", "error");
+    }
   }
 
   function setScannerStatus(text, kind) {
@@ -295,10 +303,15 @@
   function fecharLeitor() {
     cancelAnimationFrame(barcodeFrame);
     barcodeFrame = 0;
+    if (html5Scanner) {
+      const scanner = html5Scanner;
+      html5Scanner = null;
+      scanner.stop().catch(() => {}).finally(() => scanner.clear().catch(() => {}));
+    }
     if (barcodeStream) barcodeStream.getTracks().forEach((track) => track.stop());
     barcodeStream = null;
-    const video = document.getElementById("barcodeVideo");
-    if (video) video.srcObject = null;
+    const reader = document.getElementById("barcodeReader");
+    if (reader) reader.innerHTML = "";
     document.getElementById("barcodeScanner").hidden = true;
   }
 
@@ -317,30 +330,60 @@
   }
 
   async function abrirLeitor() {
-    if (!window.BarcodeDetector) {
-      toast("A leitura de código não é compatível com este navegador. Digite o CEP manualmente.");
-      return;
-    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast("Este navegador não permite acesso à câmera.");
+      toast("A câmera só funciona em HTTPS e em uma aba própria do navegador.");
       return;
     }
     try {
+      document.getElementById("barcodeScanner").hidden = false;
+
+      // Fallback principal para navegadores sem BarcodeDetector nativo.
+      if (window.Html5Qrcode) {
+        html5Scanner = new window.Html5Qrcode("barcodeReader");
+        const cameras = await window.Html5Qrcode.getCameras();
+        if (!cameras.length) throw new Error("Nenhuma câmera encontrada");
+        const camera = cameras.find((item) => /back|rear|traseira|environment/i.test(item.label)) || cameras[0];
+        await html5Scanner.start(
+          camera.id,
+          { fps: 10, qrbox: { width: 250, height: 140 } },
+          (decodedText) => {
+            aplicarCodigoLido(decodedText);
+            fecharLeitor();
+          },
+          () => {}
+        );
+        setScannerStatus("Aponte a câmera para o código que contém o CEP…", "loading");
+        return;
+      }
+
+      if (!window.BarcodeDetector) {
+        fecharLeitor();
+        toast("Este navegador não oferece leitor de código. Abra no Chrome ou Edge atualizado.");
+        return;
+      }
+
       const formatos = window.BarcodeDetector.getSupportedFormats
         ? await window.BarcodeDetector.getSupportedFormats()
         : [];
       barcodeDetector = formatos.length ? new window.BarcodeDetector({ formats: formatos }) : new window.BarcodeDetector();
       barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-      const video = document.getElementById("barcodeVideo");
+      const video = document.createElement("video");
+      video.id = "barcodeVideo";
+      video.setAttribute("playsinline", "");
+      video.muted = true;
+      document.getElementById("barcodeReader").appendChild(video);
       video.srcObject = barcodeStream;
-      document.getElementById("barcodeScanner").hidden = false;
       setScannerStatus("Aponte a câmera para o código…", "loading");
       await video.play();
       procurarCodigo();
     } catch (err) {
       fecharLeitor();
-      setScannerStatus("");
-      toast(err && err.name === "NotAllowedError" ? "Permita o acesso à câmera para ler o código." : "Não foi possível iniciar a câmera.");
+      const bloqueado = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+      const mensagem = bloqueado
+        ? "Permita a câmera nas configurações do navegador. Se este app estiver em um painel incorporado, abra o endereço em uma nova aba."
+        : "Não foi possível iniciar a câmera. Confira se outro aplicativo não está usando ela.";
+      setScannerStatus(mensagem, "error");
+      toast(mensagem);
     }
   }
 

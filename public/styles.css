@@ -213,9 +213,12 @@ input.is-error, textarea.is-error { border-color: var(--danger); background: #ff
 .scanner-head p { margin: 5px 0 14px; color: var(--ink-soft); font-size: 12.5px; }
 .scanner-close { border: 0; background: transparent; color: var(--ink-soft); font-size: 28px; line-height: 1; cursor: pointer; }
 .scanner-view { overflow: hidden; border-radius: 14px; background: #101827; aspect-ratio: 4 / 3; }
-.scanner-view video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scanner-view video, .barcode-reader { display: block; width: 100%; height: 100%; object-fit: cover; }
+.barcode-reader video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.barcode-reader #qr-shaded-region { border-color: #fff !important; }
 .scanner-status { margin: 10px 0 12px; color: var(--ink-soft); font-size: 12.5px; text-align: center; }
 .scanner-status.is-loading { color: var(--warn); font-weight: 600; }
+.scanner-status.is-error { color: var(--danger); font-weight: 600; }
 
 /* ---------- histórico do endereço ---------- */
 .match-panel {
