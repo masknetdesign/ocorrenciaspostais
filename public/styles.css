@@ -175,6 +175,48 @@ input.is-error, textarea.is-error { border-color: var(--danger); background: #ff
 
 .address-input { margin-top: 10px; }
 
+.input-action-row { display: flex; gap: 8px; align-items: stretch; }
+.input-action-row input { min-width: 0; flex: 1; }
+.icon-btn {
+  flex: 0 0 48px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #eef2f8;
+  color: var(--brand);
+  font-size: 20px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.icon-btn:hover { background: #e0e8f5; border-color: #a9b9d3; }
+.icon-btn:active { transform: scale(.96); }
+.icon-btn.is-listening { background: #ffe5e1; border-color: #d96b5f; color: var(--danger); animation: mic-pulse 1.2s ease-in-out infinite; }
+.voice-status { min-height: 0; margin: 5px 0 0; font-size: 11.5px; color: var(--ink-soft); }
+.voice-status:empty { display: none; }
+.voice-status.is-ok { color: var(--ok); font-weight: 600; }
+.voice-status.is-error { color: var(--danger); font-weight: 600; }
+.voice-status.is-loading { color: var(--warn); font-weight: 600; }
+@keyframes mic-pulse { 50% { box-shadow: 0 0 0 5px rgba(179, 38, 30, .12); } }
+
+.scanner[hidden] { display: none; }
+.scanner {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(9, 18, 35, .72);
+}
+.scanner-box { width: min(100%, 430px); padding: 16px; border-radius: 18px; background: #fff; box-shadow: 0 18px 60px rgba(0, 0, 0, .28); }
+.scanner-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.scanner-head strong { color: var(--brand); font-size: 17px; }
+.scanner-head p { margin: 5px 0 14px; color: var(--ink-soft); font-size: 12.5px; }
+.scanner-close { border: 0; background: transparent; color: var(--ink-soft); font-size: 28px; line-height: 1; cursor: pointer; }
+.scanner-view { overflow: hidden; border-radius: 14px; background: #101827; aspect-ratio: 4 / 3; }
+.scanner-view video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scanner-status { margin: 10px 0 12px; color: var(--ink-soft); font-size: 12.5px; text-align: center; }
+.scanner-status.is-loading { color: var(--warn); font-weight: 600; }
+
 /* ---------- histórico do endereço ---------- */
 .match-panel {
   margin-top: 14px;

@@ -37,8 +37,12 @@
     <form id="signupForm" class="auth-form" novalidate autocomplete="off" hidden>
       <label class="field">
         <span>Matrícula funcional</span>
-        <input id="signupMatricula" name="signupMatricula" type="text" inputmode="numeric" autocomplete="username" placeholder="Ex.: 89282280" maxlength="12">
-        <small>Só números, de 4 a 12 dígitos. Sem e-mail.</small>
+        <div class="input-action-row">
+          <input id="signupMatricula" name="signupMatricula" type="text" inputmode="numeric" autocomplete="username" placeholder="Ex.: 89282280" maxlength="12">
+          <button type="button" id="signupVoiceBtn" class="icon-btn" aria-label="Preencher matrícula por voz" title="Preencher matrícula por voz">🎙️</button>
+        </div>
+        <small>Diga “matrícula” e os números. A senha continua sendo digitada manualmente.</small>
+        <p class="voice-status" id="voiceStatus" role="status" aria-live="polite"></p>
       </label>
       <label class="field">
         <span>Senha</span>
@@ -124,7 +128,10 @@
             <div class="grid-2 cep-grid">
               <label class="subfield">
                 <span class="subfield-label">CEP</span>
-                <input id="cep" name="cep" type="text" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9">
+                <div class="input-action-row">
+                  <input id="cep" name="cep" type="text" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9">
+                  <button type="button" id="scanBarcodeBtn" class="icon-btn" aria-label="Ler código de barras para preencher o endereço" title="Ler código de barras">▦</button>
+                </div>
               </label>
               <label class="subfield">
                 <span class="subfield-label">Número</span>
@@ -222,6 +229,21 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div id="barcodeScanner" class="scanner" hidden>
+  <div class="scanner-box" role="dialog" aria-modal="true" aria-labelledby="scannerTitle">
+    <div class="scanner-head">
+      <div>
+        <strong id="scannerTitle">Ler código de barras</strong>
+        <p>Aponte a câmera para o código que contém o CEP.</p>
+      </div>
+      <button type="button" id="closeScannerBtn" class="scanner-close" aria-label="Fechar leitor">×</button>
+    </div>
+    <div class="scanner-view"><video id="barcodeVideo" playsinline muted></video></div>
+    <p id="scannerStatus" class="scanner-status" role="status" aria-live="polite">Iniciando câmera…</p>
+    <button type="button" id="cancelScannerBtn" class="btn btn-ghost btn-block">Cancelar</button>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
