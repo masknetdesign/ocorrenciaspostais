@@ -37,12 +37,8 @@
     <form id="signupForm" class="auth-form" novalidate autocomplete="off" hidden>
       <label class="field">
         <span>Matrícula funcional</span>
-        <div class="input-action-row">
-          <input id="signupMatricula" name="signupMatricula" type="text" inputmode="numeric" autocomplete="username" placeholder="Ex.: 89282280" maxlength="12">
-          <button type="button" id="signupVoiceBtn" class="icon-btn" aria-label="Preencher matrícula por voz" title="Preencher matrícula por voz">🎙️</button>
-        </div>
-        <small>Diga “matrícula” e os números. A senha continua sendo digitada manualmente.</small>
-        <p class="voice-status" id="voiceStatus" role="status" aria-live="polite"></p>
+        <input id="signupMatricula" name="signupMatricula" type="text" inputmode="numeric" autocomplete="username" placeholder="Ex.: 89282280" maxlength="12">
+        <small>Só números, de 4 a 12 dígitos. Sem e-mail.</small>
       </label>
       <label class="field">
         <span>Senha</span>
@@ -112,7 +108,11 @@
 
           <label class="field">
             <span>Destinatário</span>
-            <input id="recipient" name="recipient" type="text" placeholder="Nome de quem receberia o objeto" maxlength="80">
+            <div class="input-action-row">
+              <input id="recipient" name="recipient" type="text" placeholder="Nome de quem receberia o objeto" maxlength="80">
+              <button type="button" id="recipientVoiceBtn" class="icon-btn" aria-label="Preencher destinatário por voz" title="Preencher destinatário por voz">🎙️</button>
+            </div>
+            <p class="voice-status" id="recipientVoiceStatus" role="status" aria-live="polite"></p>
           </label>
 
           <!-- Aviso: destinatário que já existe no banco -->

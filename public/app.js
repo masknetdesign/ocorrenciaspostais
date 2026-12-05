@@ -174,46 +174,33 @@
     toast._t = setTimeout(() => el.classList.remove("is-show"), 2800);
   }
 
-  function setVoiceStatus(text, kind) {
-    const el = document.getElementById("voiceStatus");
+  function setVoiceStatus(id, text, kind) {
+    const el = document.getElementById(id);
     if (!el) return;
     el.textContent = text || "";
     el.className = "voice-status" + (kind ? ` is-${kind}` : "");
   }
 
-  function palavrasParaDigitos(texto) {
-    const numeros = {
-      zero: "0", um: "1", uma: "1", dois: "2", duas: "2", tres: "3", três: "3",
-      quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9"
-    };
-    return String(texto || "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .split(/[^a-z0-9]+/)
-      .map((word) => numeros[word] || (word.length === 1 && /\d/.test(word) ? word : ""))
-      .join("");
-  }
-
-  function preencherMatriculaPorVoz(transcript) {
-    const campo = document.getElementById("signupMatricula");
-    const texto = String(transcript || "").trim();
-    const encontrado = texto.match(/(?:matr[ií]cula)?[^\d]*(\d{4,12})/i);
-    const matricula = encontrado ? encontrado[1] : palavrasParaDigitos(texto);
-    if (matricula.length < 4 || matricula.length > 12) {
-      setVoiceStatus("Não consegui identificar 4 a 12 números. Tente: matrícula 89282280.", "error");
+  function preencherDestinatarioPorVoz(transcript) {
+    const campo = document.getElementById("recipient");
+    const nome = String(transcript || "")
+      .replace(/^(nome do destinatário|nome da destinatária|destinatário|destinatária)\s*:?[\s-]*/i, "")
+      .trim()
+      .replace(/\s+/g, " ");
+    if (nome.length < 2) {
+      setVoiceStatus("recipientVoiceStatus", "Não consegui identificar o nome. Tente falar novamente.", "error");
       return false;
     }
-    campo.value = matricula;
+    campo.value = nome.slice(0, 80);
     campo.dispatchEvent(new Event("input", { bubbles: true }));
-    setVoiceStatus(`Matrícula preenchida: ${matricula}`, "ok");
+    setVoiceStatus("recipientVoiceStatus", `Destinatário preenchido: ${campo.value}`, "ok");
     return true;
   }
 
-  function iniciarComandoDeVoz() {
+  function iniciarVozDestinatario() {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
-      setVoiceStatus("O reconhecimento de voz não está disponível neste navegador.", "error");
+      setVoiceStatus("recipientVoiceStatus", "O reconhecimento de voz não está disponível neste navegador.", "error");
       return;
     }
     if (voiceRecognition) {
@@ -221,7 +208,7 @@
       return;
     }
 
-    const botao = document.getElementById("signupVoiceBtn");
+    const botao = document.getElementById("recipientVoiceBtn");
     const recognition = new Recognition();
     voiceRecognition = recognition;
     recognition.lang = "pt-BR";
@@ -229,22 +216,22 @@
     recognition.maxAlternatives = 1;
     botao.classList.add("is-listening");
     botao.setAttribute("aria-label", "Parar reconhecimento de voz");
-    setVoiceStatus("Ouvindo… diga “matrícula” e os números.", "loading");
+    setVoiceStatus("recipientVoiceStatus", "Ouvindo… diga o nome completo do destinatário.", "loading");
 
     recognition.onresult = (event) => {
       const transcript = event.results[0][0].transcript;
-      preencherMatriculaPorVoz(transcript);
+      preencherDestinatarioPorVoz(transcript);
     };
     recognition.onerror = (event) => {
       const mensagem = event.error === "not-allowed"
         ? "Permita o acesso ao microfone para usar o comando de voz."
         : "Não foi possível entender o comando. Tente novamente.";
-      setVoiceStatus(mensagem, "error");
+      setVoiceStatus("recipientVoiceStatus", mensagem, "error");
     };
     recognition.onend = () => {
       voiceRecognition = null;
       botao.classList.remove("is-listening");
-      botao.setAttribute("aria-label", "Preencher matrícula por voz");
+      botao.setAttribute("aria-label", "Preencher destinatário por voz");
     };
     recognition.start();
   }
@@ -1223,7 +1210,7 @@
     document.getElementById("scanBarcodeBtn").addEventListener("click", abrirLeitor);
     document.getElementById("closeScannerBtn").addEventListener("click", fecharLeitor);
     document.getElementById("cancelScannerBtn").addEventListener("click", fecharLeitor);
-    document.getElementById("signupVoiceBtn").addEventListener("click", iniciarComandoDeVoz);
+    document.getElementById("recipientVoiceBtn").addEventListener("click", iniciarVozDestinatario);
 
     document.getElementById("form").addEventListener("submit", onSubmit);
 
