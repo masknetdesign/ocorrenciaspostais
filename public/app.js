@@ -913,17 +913,45 @@
     esse: "s", te: "t", u: "u", ve: "v", dabliu: "w", xis: "x", ipsilon: "y", ze: "z"
   };
 
+  /* palavras que indicam cada campo; "manter" guarda a palavra dentro do valor */
   const VOZ_MARCAS = {
-    codigo: "code",
-    destinatario: "recipient",
-    destinataria: "recipient",
-    endereco: "address",
-    cep: "cep",
-    numero: "number",
-    observacao: "notes",
-    observacoes: "notes",
-    obs: "notes",
-    nota: "notes"
+    codigo: { campo: "code" },
+    rastreio: { campo: "code" },
+    rastreamento: { campo: "code" },
+    etiqueta: { campo: "code" },
+    destinatario: { campo: "recipient" },
+    destinataria: { campo: "recipient" },
+    cliente: { campo: "recipient" },
+    endereco: { campo: "address" },
+    logradouro: { campo: "address" },
+    rua: { campo: "address", manter: true },
+    avenida: { campo: "address", manter: true },
+    av: { campo: "address", manter: true },
+    travessa: { campo: "address", manter: true },
+    alameda: { campo: "address", manter: true },
+    praca: { campo: "address", manter: true },
+    rodovia: { campo: "address", manter: true },
+    estrada: { campo: "address", manter: true },
+    viela: { campo: "address", manter: true },
+    largo: { campo: "address", manter: true },
+    servidao: { campo: "address", manter: true },
+    jardim: { campo: "address", manter: true },
+    vila: { campo: "address", manter: true },
+    conjunto: { campo: "address", manter: true },
+    condominio: { campo: "address", manter: true },
+    complemento: { campo: "address" },
+    bairro: { campo: "address" },
+    cidade: { campo: "address" },
+    cep: { campo: "cep" },
+    numero: { campo: "number" },
+    num: { campo: "number" },
+    observacao: { campo: "notes" },
+    observacoes: { campo: "notes" },
+    obs: { campo: "notes" },
+    nota: { campo: "notes" },
+    detalhe: { campo: "notes" },
+    detalhes: { campo: "notes" },
+    motivo: { campo: null }
   };
 
   const VOZ_MOTIVOS = [
@@ -951,41 +979,186 @@
     return normCode(juntas) || normCode(valor);
   }
 
-  function detectarMotivo(texto) {
-    const alvo = norm(texto).replace(/\s+/g, " ");
-    for (const motivo of VOZ_MOTIVOS) {
-      for (const termo of motivo.termos) {
-        const pos = alvo.indexOf(termo);
-        if (pos >= 0) return { id: motivo.id, termo };
+  /* texto normalizado (sem acento/minúsculo) com mapa para cortar o original */
+  function normalizarComMapa(texto) {
+    let n = "";
+    const mapa = [];
+    for (let i = 0; i < texto.length; i++) {
+      const pedaco = String(texto[i]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      for (const ch of pedaco) {
+        n += ch;
+        mapa.push(i);
       }
+    }
+    return { n, mapa };
+  }
+
+  /* palavras ditas, com a posição de cada uma no texto original */
+  function palavrasVoz(texto) {
+    const { n, mapa } = normalizarComMapa(texto);
+    const lista = [];
+    const re = /[a-z0-9]+/g;
+    let m;
+    while ((m = re.exec(n))) lista.push({ n: m[0], ini: m.index, fim: re.lastIndex });
+    return { texto, n, mapa, lista };
+  }
+
+  function palavraOriginal(doc, i) {
+    const p = doc.lista[i];
+    return doc.texto.slice(doc.mapa[p.ini], doc.mapa[p.fim - 1] + 1);
+  }
+
+  /* junta as palavras livres de um trecho (ignora as já usadas) */
+  function trechoDePalavras(doc, ini, fim, usada) {
+    const partes = [];
+    for (let i = ini; i < fim; i++) if (!usada[i]) partes.push(i);
+    return partes.map((p) => palavraOriginal(doc, p)).join(" ");
+  }
+
+  /* procura uma sequência de palavras inteiras, ex.: "ninguem atendeu" */
+  function acharSequencia(lista, termo) {
+    const alvo = norm(termo).split(/\s+/).filter(Boolean);
+    for (let i = 0; i + alvo.length <= lista.length; i++) {
+      let ok = true;
+      for (let j = 0; j < alvo.length; j++) {
+        if (lista[i + j].n !== alvo[j]) { ok = false; break; }
+      }
+      if (ok) return { a: i, b: i + alvo.length };
     }
     return null;
   }
 
-  function segmentosVoz(texto) {
-    const marcas = [];
-    const re = /\S+/g;
-    let m;
-    while ((m = re.exec(texto))) {
-      const palavra = norm(m[0]).replace(/[^a-z0-9]/g, "");
-      const campo = VOZ_MARCAS[palavra];
-      if (!campo) continue;
-      if (marcas.length && marcas[marcas.length - 1].campo === campo) continue;
-      marcas.push({ campo, ini: m.index, fim: re.lastIndex });
+  /* tira as palavras de ligação do começo e do fim ("para", "na", "é"…) */
+  function ligacoes(valor) {
+    let v = limparTexto(valor);
+    let antes = "";
+    const fim = /\s+(?:para|pra|pro|do|da|dos|das|de|na|no|em|ao|a|o|os|as|e|eh|mora|morava|morador|moradora)\s*$/i;
+    while (v && v !== antes) {
+      antes = v;
+      v = v
+        .replace(/^(?:para|pra|pro|entrega|entregar|objeto|encomenda|pacote|carta|destinado a|destinada a|do|da|dos|das|de|na|no|em|ao|a|o|os|as|e|eh|morador|moradora|cliente|nome|se chama|chama)\s+/i, "")
+        .replace(fim, "");
+    }
+    return limparTexto(v);
+  }
+
+  /* entende a frase ditada e devolve os campos encontrados */
+  function analisarVoz(texto) {
+    const doc = palavrasVoz(texto);
+    const lista = doc.lista;
+    const total = lista.length;
+    const usada = new Array(total).fill(false);
+    const campos = {};
+
+    const juntar = (campo, valor) => {
+      valor = limparTexto(valor);
+      if (!campo || !valor) return;
+      campos[campo] = limparTexto(campos[campo] ? `${campos[campo]} ${valor}` : valor);
+    };
+    const consumir = (a, b) => {
+      for (let i = Math.max(0, a); i < b && i < total; i++) usada[i] = true;
+    };
+
+    /* 1. motivo — "não estava", "recusou", "mudou de endereço"… */
+    let motivo = null;
+    for (const item of VOZ_MOTIVOS) {
+      for (const termo of item.termos) {
+        const achado = acharSequencia(lista, termo);
+        if (!achado) continue;
+        motivo = { id: item.id, termo };
+        consumir(achado.a, achado.b);
+        break;
+      }
+      if (motivo) break;
     }
 
-    const campos = {};
-    marcas.forEach((marca, i) => {
-      const proxima = marcas[i + 1];
-      const trecho = texto.slice(marca.fim, proxima ? proxima.ini : texto.length);
-      let valor = limparTexto(trecho)
-        .replace(/^(?:do|da|de|dos|das)\s+objeto\s+/i, "")
-        .replace(/\s+(?:do|da)\s+ocorrencia$/i, "")
-        .trim();
-      if (!valor) return;
-      campos[marca.campo] = (campos[marca.campo] ? campos[marca.campo] + " " : "") + valor;
-    });
-    return campos;
+    /* 2. código do objeto: AA123456789BR */
+    for (let i = 0; i < total; i++) {
+      if (usada[i]) continue;
+      if (/^[a-z]{2}[0-9]{8,10}[a-z]{2}$/.test(lista[i].n)) {
+        campos.code = lista[i].n.toUpperCase();
+        consumir(i, i + 1);
+        break;
+      }
+    }
+
+    /* 3. CEP: 8 dígitos, com ou sem traço */
+    for (let i = 0; i < total && !campos.cep; i++) {
+      if (usada[i]) continue;
+      if (/^\d{8}$/.test(lista[i].n)) {
+        campos.cep = maskCep(lista[i].n);
+        consumir(i, i + 1);
+      } else if (/^\d{5}$/.test(lista[i].n) && lista[i + 1] && !usada[i + 1] && /^\d{3}$/.test(lista[i + 1].n)) {
+        campos.cep = maskCep(lista[i].n + lista[i + 1].n);
+        consumir(i, i + 2);
+      }
+    }
+
+    /* 4. campos anunciados pelo nome ("destinatário…", "endereço…", "observação…") */
+    const marcas = [];
+    for (let i = 0; i < total; i++) {
+      if (usada[i]) continue;
+      const info = VOZ_MARCAS[lista[i].n];
+      if (!info) continue;
+      marcas.push({ campo: info.campo, manter: !!info.manter, a: i, b: i + 1 });
+    }
+
+    for (let k = 0; k < marcas.length; k++) {
+      const marca = marcas[k];
+      const ini = marca.manter ? marca.a : marca.b;
+      const fim = marcas[k + 1] ? marcas[k + 1].a : total;
+      if (fim <= ini) continue;
+      juntar(marca.campo, trechoDePalavras(doc, ini, fim, usada));
+      consumir(ini, fim);
+    }
+    // as palavras-chave em si não entram em nenhum campo
+    for (const marca of marcas) consumir(marca.a, marca.b);
+
+    /* 5. o que sobrou é separado por vírgula e classificado pelo conteúdo */
+    const livres = [];
+    for (let i = 0; i < total; i++) if (!usada[i]) livres.push(i);
+
+    if (livres.length) {
+      const pedacos = [];
+      let grupo = [];
+      for (const i of livres) {
+        if (grupo.length) {
+          const anterior = lista[grupo[grupo.length - 1]];
+          if (/[,;]/.test(doc.n.slice(anterior.fim, lista[i].ini))) {
+            pedacos.push(grupo);
+            grupo = [];
+          }
+        }
+        grupo.push(i);
+      }
+      if (grupo.length) pedacos.push(grupo);
+
+      for (const pedaco of pedacos) {
+        const valor = ligacoes(pedaco.map((p) => palavraOriginal(doc, p)).join(" "));
+        if (!valor) continue;
+        const alvo = norm(valor);
+        const temLogradouro = /\b(rua|avenida|av|travessa|alameda|praca|rodovia|estrada|viela|largo|servidao|jardim|vila|conjunto|condominio|bairro|complemento|apto|apartamento|bloco|quadra|lote|casa|fundos|sala)\b/.test(alvo);
+        const temNumero = /\d/.test(alvo);
+        const soLigacao = /^(?:ela|ele|eles|elas|em casa|no local|la|ai|o|a|os|as|e|ai mesmo)$/.test(alvo);
+        if (!soLigacao && (temLogradouro || temNumero)) juntar("address", valor);
+        else if (!soLigacao && !campos.recipient) juntar("recipient", valor);
+      }
+    }
+
+    /* 6. tira o resto de frase colada no endereço ("ela em casa", "não estava") */
+    if (campos.address) {
+      campos.address = limparTexto(
+        campos.address.replace(/[\s,;]+(?:ela|ele|eles|elas|em casa|no local|la|ai|que|nao)\b.*$/i, "")
+      );
+    }
+
+    /* 7. número da casa dentro do endereço */
+    if (!campos.number && campos.address) {
+      const achado = campos.address.match(/(?:^|\s)(?:n[ºo°.]?\s*)?(\d{1,6}[a-z]?)(?=\s|$|[,.])/i);
+      if (achado) campos.number = achado[1];
+    }
+
+    return { campos, motivo };
   }
 
   /* aplica na tela o que foi ditado */
@@ -996,30 +1169,31 @@
       return;
     }
 
-    const motivo = detectarMotivo(original);
-    let trabalho = original;
-    if (motivo) {
-      const re = new RegExp(motivo.termo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-      trabalho = trabalho.replace(re, " ");
-    }
-    trabalho = trabalho.replace(/\bmotivo\b/gi, " ");
-
-    const campos = segmentosVoz(trabalho);
+    const { campos, motivo } = analisarVoz(original);
     const feitos = [];
 
-    if (campos.code) {
-      const codigo = soletrado(campos.code);
-      if (/[0-9]/.test(codigo) && codigo.length >= 5) {
-        document.getElementById("code").value = codigo.slice(0, 20);
-        feitos.push("código");
+    if (campos.recipient) {
+      const nome = ligacoes(campos.recipient).slice(0, 80);
+      if (nome.length >= 2) {
+        document.getElementById("recipient").value = nome;
+        feitos.push("destinatário");
       }
     }
 
-    if (campos.recipient) {
-      const nome = limparTexto(campos.recipient);
-      if (nome.length >= 2) {
-        document.getElementById("recipient").value = nome.slice(0, 80);
-        feitos.push("destinatário");
+    if (campos.address) {
+      const endereco = ligacoes(campos.address).slice(0, 200);
+      if (endereco.length >= 4) {
+        document.getElementById("address").value = endereco;
+        lastComposed = "";
+        feitos.push("endereço");
+      }
+    }
+
+    if (campos.number) {
+      const numero = normCode(campos.number).slice(0, 10);
+      if (numero) {
+        document.getElementById("number").value = numero;
+        feitos.push("número");
       }
     }
 
@@ -1033,21 +1207,11 @@
       }
     }
 
-    if (campos.address) {
-      const endereco = limparTexto(campos.address);
-      if (endereco.length >= 4) {
-        document.getElementById("address").value = endereco.slice(0, 200);
-        lastComposed = "";
-        feitos.push("endereço");
-      }
-    }
-
-    if (campos.number) {
-      const numero = limparTexto(campos.number).replace(/[^0-9a-zA-Z\s]/g, "").slice(0, 10);
-      if (numero) {
-        document.getElementById("number").value = numero;
-        composeAddress();
-        feitos.push("número");
+    if (campos.code) {
+      const codigo = soletrado(campos.code);
+      if (codigo.length >= 5) {
+        document.getElementById("code").value = codigo.slice(0, 20);
+        feitos.push("código");
       }
     }
 
@@ -1069,6 +1233,8 @@
       feitos.push("observação");
     }
 
+    if (campos.number) composeAddress();
+
     updateMatchPanel();
     agendarVerificacao();
     document.getElementById("form").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1078,6 +1244,7 @@
   let vozAtiva = null;
   let vozOuvindo = false;
   let vozTexto = "";
+  let vozParcial = "";
   let vozComErro = false;
 
   function pararVoz() {
@@ -1109,6 +1276,7 @@
     }
 
     vozTexto = "";
+    vozParcial = "";
     vozComErro = false;
     try {
       vozAtiva = new Reconhecimento();
@@ -1130,7 +1298,7 @@
       btn.setAttribute("aria-pressed", "true");
       document.getElementById("voiceLabel").textContent = "Ouvindo… toque para parar";
       dica.classList.remove("is-error");
-      dica.textContent = "Fale agora: destinatário, endereço, código e motivo.";
+      dica.textContent = "Fale agora: destinatário, endereço e motivo — do jeito que preferir.";
     };
 
     vozAtiva.onresult = (evento) => {
@@ -1142,7 +1310,10 @@
         if (resultado.isFinal) finalizado += trecho + " ";
         else parcial += trecho + " ";
       }
-      if (parcial) dica.textContent = `“${parcial.trim()}…”`;
+      if (parcial) {
+        vozParcial = limparTexto(parcial);
+        dica.textContent = `“${parcial.trim()}…”`;
+      }
       if (finalizado) vozTexto += " " + finalizado;
     };
 
@@ -1165,8 +1336,11 @@
     vozAtiva.onend = () => {
       finalizarVisualVoz();
       const dica = document.getElementById("voiceHint");
-      const texto = limparTexto(vozTexto);
+      // alguns navegadores encerram o ditado sem marcar o texto como final:
+      // nesse caso vale o último trecho provisório ouvido
+      const texto = limparTexto(vozTexto) || limparTexto(vozParcial);
       vozTexto = "";
+      vozParcial = "";
       if (vozComErro || !texto) return;
       dica.classList.remove("is-error");
       dica.textContent = `Ouvi: “${texto}”`;

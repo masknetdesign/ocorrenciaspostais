@@ -86,12 +86,21 @@ Dois atalhos no topo do formulário de registro:
 
   > “código AA123456789BR, CEP 01310-100, número 120, observação portão lacrado”
 
-  Palavras-chave reconhecidas: *código*, *destinatário*, *endereço*, *CEP*,
-  *número*, *motivo*, *observação* (ou *obs*). O motivo é identificado por
+  Também funciona falando do jeito natural, sem dizer o nome dos campos: o app
+  separa o nome, o endereço, o CEP, o número e o motivo:
+
+  > “João da Silva, Rua das Flores 120, CEP 01310-100, não estava em casa”
+
+  > “objeto AA123456789BR para Ana Paula na rua das Palmeiras 55, recusou”
+
+  Palavras que ajudam a separar os campos quando a fala é corrida: *código*,
+  *destinatário*, *endereço*, *rua*, *avenida*, *CEP*, *número*, *bairro*,
+  *complemento*, *motivo*, *observação* (ou *obs*). O motivo é identificado por
   palavras como *ausente*, *endereço insuficiente*, *mudou-se*, *recusado*,
-  *fora do perímetro* e *falecido*. O código pode ser falado letra por letra
-  (“á á um dois três…”). Nada é salvo sozinho: o entregador confere e toca em
-  *Registrar ocorrência*.
+  *fora do perímetro* e *falecido*; o trecho do motivo não vai para o endereço
+  nem para o nome. O código pode ser falado letra por letra (“á á um dois
+  três…”). Nada é salvo sozinho: o entregador confere e toca em *Registrar
+  ocorrência*.
 
 Nenhum dado de voz ou de câmera é enviado ao servidor do app: a transcrição é
 feita pelo navegador (no Chrome, pelo serviço de voz do Google) e a imagem da
