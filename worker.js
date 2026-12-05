@@ -157,6 +157,18 @@ const normTexto = (s) =>
 
 const normCodigo = (s) => String(s || "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
 
+/* dia (fuso de Brasília) de uma data — usado para saber se é o mesmo dia */
+const diaBR = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(d);
+};
+
 const toItem = (r) => ({
   id: r.id,
   code: r.codigo,
@@ -185,6 +197,62 @@ async function calcularTentativa(db, matricula, codigo, endereco, excetoId) {
     if ((c && normCodigo(row.codigo) === c) || (a && normTexto(row.endereco) === a)) total++;
   }
   return total + 1;
+}
+
+/* procura uma ocorrência igual já salva na conta: mesmo motivo, mesmo objeto
+   (ou mesma pessoa/endereço) e mesmo dia. Assim um cadastro repetido é barrado. */
+async function acharDuplicada(db, matricula, dados, excetoId) {
+  const rows = await db
+    .prepare("SELECT * FROM ocorrencias WHERE matricula = ? ORDER BY quando DESC LIMIT 5000")
+    .bind(matricula)
+    .all();
+
+  const codigo = normCodigo(dados.codigo);
+  const destinatario = normTexto(dados.destinatario);
+  const endereco = normTexto(dados.endereco);
+  const dia = diaBR(dados.quando);
+
+  for (const row of rows.results || []) {
+    if (excetoId && row.id === excetoId) continue;
+    if (row.motivo !== dados.motivo) continue;
+    if (dia && diaBR(row.quando) !== dia) continue;
+
+    const mesmoObjeto = Boolean(codigo) && normCodigo(row.codigo) === codigo;
+    const mesmoEndereco = Boolean(endereco) && normTexto(row.endereco) === endereco;
+    const mesmaPessoa = Boolean(destinatario) && normTexto(row.destinatario) === destinatario;
+    const mesmoLocal = mesmoEndereco && (destinatario ? mesmaPessoa : !normTexto(row.destinatario));
+
+    if (mesmoObjeto || mesmoLocal) return row;
+  }
+  return null;
+}
+
+/* quantas vezes um destinatário (mesmo nome) já aparece no banco, na conta toda */
+async function contarDestinatario(db, matricula, nome) {
+  const alvo = normTexto(nome);
+  if (alvo.length < 3) return null;
+
+  const rows = await db
+    .prepare("SELECT * FROM ocorrencias ORDER BY quando DESC LIMIT 5000")
+    .all();
+
+  const achadas = (rows.results || []).filter((row) => normTexto(row.destinatario) === alvo);
+  if (!achadas.length) return null;
+
+  const minhas = achadas.filter((row) => row.matricula === matricula);
+  const outra = achadas.find((row) => row.matricula !== matricula) || null;
+  const ultima = achadas[0];
+
+  return {
+    nome: ultima.destinatario,
+    total: achadas.length,
+    meus: minhas.length,
+    deOutro: Boolean(outra),
+    ultimaEm: ultima.quando,
+    ultimoMotivo: ultima.motivo,
+    ultimoEndereco: ultima.endereco,
+    ultimaTentativa: ultima.tentativa
+  };
 }
 
 async function lerJson(request) {
@@ -302,6 +370,36 @@ async function handleApi(request, env, url) {
     return matricula ? json({ matricula }) : json({ erro: "Não autenticado." }, 401);
   }
 
+  // confere antes de gravar: destinatário já cadastrado e/ou ocorrência repetida
+  if (path === "/api/verificar" && method === "GET") {
+    if (!matricula) return json({ erro: "Não autenticado." }, 401);
+
+    const q = url.searchParams;
+    const ignorar = q.get("ignorar") || "";
+    const destinatario = await contarDestinatario(db, matricula, q.get("destinatario") || "");
+
+    let duplicada = null;
+    const motivo = String(q.get("motivo") || "").trim();
+    if (MOTIVOS.includes(motivo)) {
+      const quando = new Date(String(q.get("quando") || ""));
+      const row = await acharDuplicada(
+        db,
+        matricula,
+        {
+          codigo: String(q.get("codigo") || ""),
+          destinatario: String(q.get("destinatario") || ""),
+          endereco: String(q.get("endereco") || ""),
+          motivo,
+          quando: Number.isNaN(quando.getTime()) ? new Date().toISOString() : quando.toISOString()
+        },
+        ignorar || null
+      );
+      if (row) duplicada = toItem(row);
+    }
+
+    return json({ destinatario, duplicada });
+  }
+
   if (path.startsWith("/api/ocorrencias")) {
     if (!matricula) return json({ erro: "Não autenticado." }, 401);
     if (method !== "GET" && !origemPermitida(request)) {
@@ -321,6 +419,17 @@ async function handleApi(request, env, url) {
     if (path === "/api/ocorrencias" && method === "POST") {
       const { dados, erro } = validarOcorrencia(await lerJson(request));
       if (erro) return json({ erro }, 400);
+
+      const repetida = await acharDuplicada(db, matricula, dados, null);
+      if (repetida) {
+        return json(
+          {
+            erro: "Esta ocorrência já está registrada: mesmo motivo, mesmo objeto/endereço e mesma data.",
+            existente: toItem(repetida)
+          },
+          409
+        );
+      }
 
       const id = crypto.randomUUID();
       const tentativa = await calcularTentativa(db, matricula, dados.codigo, dados.endereco, null);
@@ -368,6 +477,17 @@ async function handleApi(request, env, url) {
       if (method === "PUT") {
         const { dados, erro } = validarOcorrencia(await lerJson(request));
         if (erro) return json({ erro }, 400);
+
+        const repetida = await acharDuplicada(db, matricula, dados, id);
+        if (repetida) {
+          return json(
+            {
+              erro: "Esta ocorrência já está registrada: mesmo motivo, mesmo objeto/endereço e mesma data.",
+              existente: toItem(repetida)
+            },
+            409
+          );
+        }
 
         const tentativa = await calcularTentativa(db, matricula, dados.codigo, dados.endereco, id);
         await db

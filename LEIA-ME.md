@@ -35,13 +35,39 @@ A "tentativa" (1 a 3) é calculada pelo servidor: conta quantos registros já
 existem com o mesmo código de objeto **ou** o mesmo endereço para aquela
 matrícula (ignorando o próprio registro, quando é edição) e soma 1.
 
+## Destinatário repetido e ocorrência duplicada
+
+Enquanto o entregador preenche o formulário, o app consulta o servidor e avisa:
+
+- **Destinatário já cadastrado** — quando o nome digitado (sem diferenciar
+  acentos, maiúsculas ou espaços a mais) já aparece em alguma ocorrência do
+  banco. O aviso mostra em quantas ocorrências, quantas são do próprio
+  entregador e qual foi o último registro (data, motivo, endereço e tentativa).
+- **Esta ocorrência já está registrada** — quando já existe, na mesma conta,
+  um registro com o **mesmo motivo**, o **mesmo objeto** (ou o mesmo
+  destinatário no mesmo endereço) e a **mesma data**. Nesse caso o envio é
+  bloqueado, tanto na tela quanto no servidor (`409`), e o app mostra o
+  registro que já existe para o entregador conferir.
+
+Regras implantadas em `worker.js`:
+
+- `GET /api/verificar?destinatario=&codigo=&endereco=&motivo=&quando=&ignorar=`
+  devolve `destinatario` (contagem e último registro) e `duplicada` (registro
+  igual, se houver). Todo o cálculo é feito no servidor.
+- `POST /api/ocorrencias` e `PUT /api/ocorrencias/:id` respondem `409` com
+  `{ erro, existente }` quando o registro é repetido. Na edição, o próprio
+  registro é ignorado na comparação.
+
+O bloqueio de repetição é por conta: dois entregadores podem registrar o mesmo
+destinatário, mas cada um vê o aviso de que aquele nome já existe no banco.
+
 ## Rodar no seu computador
 
 Precisa de Node.js instalado (versão 20 ou mais recente).
 
 ```bash
 npm install
-npx wrangler dev --config wrangler.test.jsonc
+npx wrangler dev --config wrangler.test.jsonc   # ou apenas: npm run preview
 ```
 
 Depois abra `http://127.0.0.1:8787`. Os dados ficam em um banco local dentro da
@@ -49,16 +75,45 @@ pasta `.wrangler/` — não são os mesmos do site publicado.
 
 Para começar do zero, apague a pasta `.wrangler/` e rode de novo.
 
-## Publicar (hospedagem Cloudflare / Freebuff Sites)
+## Publicar na sua conta Cloudflare (via GitHub)
 
-- O pacote está pronto para o formato de manifesto: `worker.js` como módulo ESM,
-  `public/` como arquivos estáticos e o banco D1 ligado ao servidor pelo nome `DB`.
-- Depois de publicar, é preciso existir um banco D1 associado ao app; o schema
-  é criado automaticamente na primeira requisição.
-- Se um dia quiser publicar por conta própria na Cloudflare, crie o banco com
-  `npx wrangler d1 create ocorrencias`, copie o `database_id` para uma
-  configuração de produção e troque o `database_id` de exemplo do
-  `wrangler.test.jsonc`.
+O `wrangler.jsonc` desta pasta é a configuração de produção. **Ele é obrigatório**:
+se o repositório não tiver esse arquivo, o build do Cloudflare cria um sozinho,
+deixando o app só com os arquivos estáticos — sem servidor e sem banco — e o
+login passa a responder "não foi possível falar com o servidor".
+
+Passo a passo:
+
+1. Crie o banco de dados uma única vez, no seu computador, dentro do repositório:
+
+   ```bash
+   npx wrangler login
+   npx wrangler d1 create ocorrencias-postais
+   ```
+
+   O comando imprime um `database_id`. Copie esse valor para o campo
+   `database_id` do `wrangler.jsonc` (no lugar de `COLE_AQUI_O_ID_DO_BANCO`).
+
+2. Envie o repositório para o GitHub já com `wrangler.jsonc`, `worker.js`,
+   `public/` e `package.json` na raiz.
+
+3. No painel do Cloudflare → Workers & Pages → o projeto do app → Settings:
+   - Build command: `npm install` (ou deixe vazio)
+   - Deploy command: `npx wrangler deploy`
+   - Root directory: a raiz do repositório
+
+4. Faça um novo deploy. No log deve aparecer o upload do `worker.js` e do banco
+   (algo como `env.DB`), e não apenas "Total Upload: 0.31 KiB".
+
+5. Abra o endereço `.workers.dev` e crie uma conta nova. O banco começa vazio:
+   contas e ocorrências criadas no endereço de testes não são copiadas.
+
+Se aparecer erro dizendo que o banco não existe, o `database_id` do
+`wrangler.jsonc` não corresponde a nenhum banco da sua conta — repita o passo 1
+(também vale conferir se você está logado na conta certa).
+
+As tabelas são criadas automaticamente na primeira requisição, não é preciso
+rodar SQL à mão.
 
 ## Coisas que esta versão ainda não tem
 

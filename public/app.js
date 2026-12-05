@@ -93,6 +93,11 @@
   let lastComposed = "";   // último endereço montado automaticamente
   const cepCache = new Map();
 
+  /* estado da checagem de destinatário/ocorrência repetida (feita no servidor) */
+  let dupInfo = null;
+  let dupToken = 0;
+  let dupTimer = null;
+
   /* ---------------- utilidades ---------------- */
   async function api(caminho, opcoes = {}) {
     const cfg = {
@@ -208,6 +213,7 @@
     document.getElementById("editBanner").hidden = true;
     document.getElementById("submitBtn").textContent = "Registrar ocorrência";
     document.getElementById("result").hidden = true;
+    limparDuplicidade();
     document.getElementById("search").value = "";
     document.getElementById("filter").value = "todos";
     document.getElementById("historyList").innerHTML = "";
@@ -538,6 +544,7 @@
     hint.hidden = false;
     hint.innerHTML = `<strong>${reason.title}</strong>${reason.hint}`;
     updateMatchPanel();
+    agendarVerificacao();
   }
 
   /* ---------------- painel de tentativas ---------------- */
@@ -610,6 +617,95 @@
     }
   }
 
+  /* ---------------- destinatário repetido / ocorrência duplicada ---------------- */
+  function limparDuplicidade() {
+    dupToken++;
+    clearTimeout(dupTimer);
+    dupInfo = null;
+    const hint = document.getElementById("dupHint");
+    const alerta = document.getElementById("dupAlert");
+    if (hint) hint.hidden = true;
+    if (alerta) alerta.hidden = true;
+    const lista = document.getElementById("dupHintList");
+    if (lista) lista.innerHTML = "";
+    const texto = document.getElementById("dupHintText");
+    if (texto) texto.textContent = "";
+  }
+
+  function agendarVerificacao() {
+    clearTimeout(dupTimer);
+    dupTimer = setTimeout(verificarDuplicidade, 450);
+  }
+
+  async function verificarDuplicidade() {
+    const data = readForm();
+    const temAlgo =
+      data.recipient.length >= 3 || normCode(data.code).length >= 6 || data.address.length >= 8;
+    if (!temAlgo) return limparDuplicidade();
+
+    const params = new URLSearchParams({
+      destinatario: data.recipient,
+      codigo: data.code,
+      endereco: data.address,
+      motivo: selectedReason || ""
+    });
+    if (data.when) {
+      const quando = new Date(data.when);
+      if (!Number.isNaN(quando.getTime())) params.set("quando", quando.toISOString());
+    }
+    if (editingId) params.set("ignorar", editingId);
+
+    const token = ++dupToken;
+    let dados;
+    try {
+      dados = await api(`/api/verificar?${params.toString()}`);
+    } catch {
+      return; // sem conexão o envio continua barrado pelo servidor
+    }
+    if (token !== dupToken) return;
+    dupInfo = dados || null;
+    renderDuplicidade();
+  }
+
+  function renderDuplicidade() {
+    const hint = document.getElementById("dupHint");
+    const texto = document.getElementById("dupHintText");
+    const lista = document.getElementById("dupHintList");
+    const alerta = document.getElementById("dupAlert");
+    const alertaTexto = document.getElementById("dupAlertText");
+
+    const dest = dupInfo && dupInfo.destinatario;
+    const repetida = dupInfo && dupInfo.duplicada;
+
+    if (dest) {
+      const partes = [`${dest.total} ocorrência${dest.total > 1 ? "s" : ""}`];
+      if (dest.meus) partes.push(`${dest.meus} no seu cadastro`);
+      if (dest.deOutro) partes.push("com registros de outro entregador");
+      const motivo = reasonById(dest.ultimoMotivo);
+
+      texto.innerHTML = `O destinatário <b>${escapeHtml(dest.nome)}</b> já aparece no banco de dados em ${partes.join(" · ")}.`;
+      lista.innerHTML = `
+        <li>
+          <span class="dot" style="background:#16305c"></span>
+          <span><b>Último registro</b><br>
+          <span class="when">${fmtDate(dest.ultimaEm)} · ${motivo ? escapeHtml(motivo.title) : "motivo removido"} · tentativa ${dest.ultimaTentativa}</span><br>
+          <span class="when">${escapeHtml(dest.ultimoEndereco)}</span></span>
+        </li>`;
+      hint.hidden = false;
+    } else {
+      hint.hidden = true;
+      lista.innerHTML = "";
+    }
+
+    if (repetida) {
+      const motivo = reasonById(repetida.reason);
+      alertaTexto.innerHTML = `Já existe um registro com o mesmo motivo${motivo ? ` (${escapeHtml(motivo.title)})` : ""}, o mesmo objeto/endereço e a mesma data: <b>${fmtDate(repetida.when)}</b>${repetida.code ? ` · ${escapeHtml(repetida.code)}` : ""}${repetida.recipient ? ` · ${escapeHtml(repetida.recipient)}` : ""} · tentativa ${repetida.attempt}. Altere o objeto, o motivo ou a data para registrar de novo.`;
+      alerta.hidden = false;
+    } else {
+      alerta.hidden = true;
+    }
+  }
+
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
@@ -631,6 +727,13 @@
     if (!selectedReason) {
       toast("Selecione o motivo da ocorrência.");
       document.getElementById("reasonGrid").scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    if (dupInfo && dupInfo.duplicada) {
+      renderDuplicidade();
+      document.getElementById("dupAlert").scrollIntoView({ behavior: "smooth", block: "center" });
+      toast("Esta ocorrência já está registrada.");
       return;
     }
 
@@ -667,6 +770,16 @@
       items = await buscarOcorrencias();
     } catch (err) {
       submitBtn.disabled = false;
+
+      // o servidor recusou por já existir um registro igual
+      if (err.status === 409 && err.dados && err.dados.existente) {
+        dupInfo = { ...(dupInfo || {}), duplicada: err.dados.existente };
+        renderDuplicidade();
+        document.getElementById("dupAlert").scrollIntoView({ behavior: "smooth", block: "center" });
+        toast("Esta ocorrência já está registrada.");
+        return;
+      }
+
       toast(err.status === 401 ? "Sua sessão expirou. Entre novamente." : "Sem conexão com o servidor: a ocorrência não foi salva.");
       if (err.status === 401) {
         guardarToken("");
@@ -688,6 +801,7 @@
     addressEl.classList.remove("is-error");
     selectReasonClear();
     document.getElementById("matchPanel").hidden = true;
+    limparDuplicidade();
     endEdit();
     refreshCounts();
     if (currentTab === "historico") renderHistory();
@@ -754,6 +868,7 @@
     document.getElementById("submitBtn").textContent = "Salvar alterações";
 
     updateMatchPanel();
+    agendarVerificacao();
     setTab("registrar");
     document.getElementById("form").scrollIntoView({ behavior: "smooth", block: "start" });
     toast("Editando a ocorrência. Altere o que precisar e salve.");
@@ -774,6 +889,7 @@
     selectReasonClear();
     document.getElementById("matchPanel").hidden = true;
     document.getElementById("result").hidden = true;
+    limparDuplicidade();
   }
 
   /* ---------------- histórico ---------------- */
@@ -887,6 +1003,12 @@
     ["code", "address"].forEach((id) =>
       document.getElementById(id).addEventListener("input", updateMatchPanel)
     );
+
+    // confere no servidor se o destinatário/ocorrência já existem
+    ["recipient", "code", "address"].forEach((id) =>
+      document.getElementById(id).addEventListener("input", agendarVerificacao)
+    );
+    document.getElementById("when").addEventListener("change", agendarVerificacao);
 
     // CEP: formata, consulta sozinho ao completar 8 dígitos e preenche o endereço
     const cepEl = document.getElementById("cep");

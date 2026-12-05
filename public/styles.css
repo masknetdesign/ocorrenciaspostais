@@ -220,6 +220,30 @@ input.is-error, textarea.is-error { border-color: var(--danger); background: #ff
 .match-note { margin: 10px 0 0; font-size: 12.5px; color: #24395d; }
 .match-note.alert { color: var(--danger); font-weight: 600; }
 
+/* ---------- destinatário repetido / ocorrência duplicada ---------- */
+.dup-hint {
+  margin: 12px 0 0;
+  border: 1.5px solid #f0d9a2;
+  background: #fff9ea;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.dup-hint strong { font-size: 13.5px; color: #7a5200; }
+.dup-hint p { margin: 5px 0 0; font-size: 13px; color: #4a3a12; }
+.dup-hint .match-list li { background: #fffdf6; }
+
+.dup-alert {
+  margin: 4px 0 8px;
+  border: 1.5px solid #f3c9c5;
+  background: var(--danger-soft);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.dup-alert strong { font-size: 14px; color: #8c1d18; }
+.dup-alert p { margin: 6px 0 0; font-size: 13px; color: #5a2420; line-height: 1.45; }
+
 /* ---------- motivos ---------- */
 .reason-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
 @media (min-width: 560px) { .reason-grid { grid-template-columns: 1fr 1fr; } }

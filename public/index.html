@@ -111,6 +111,13 @@
             <input id="recipient" name="recipient" type="text" placeholder="Nome de quem receberia o objeto" maxlength="80">
           </label>
 
+          <!-- Aviso: destinatário que já existe no banco -->
+          <div id="dupHint" class="dup-hint" role="status" aria-live="polite" hidden>
+            <strong>Destinatário já cadastrado</strong>
+            <p id="dupHintText"></p>
+            <ul id="dupHintList" class="match-list"></ul>
+          </div>
+
           <div class="field">
             <span>Endereço de entrega <b class="req">*</b></span>
 
@@ -159,6 +166,11 @@
             <span>Entregador</span>
             <input id="agent" name="agent" type="text" placeholder="Seu nome ou matrícula" maxlength="60">
           </label>
+        </div>
+
+        <div id="dupAlert" class="dup-alert" hidden>
+          <strong>Esta ocorrência já está registrada</strong>
+          <p id="dupAlertText"></p>
         </div>
 
         <div class="actions">
